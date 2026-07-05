@@ -28,7 +28,7 @@ type TAppHeaderProps = {
 
 const AppHeader = observer(({ isAuthenticating }: TAppHeaderProps) => {
     const { isDesktop } = useDevice();
-    const { isAuthorizing, activeLoginid } = useApiBase();
+    const { isAuthorizing, setIsAuthorizing, activeLoginid } = useApiBase();
     const { client } = useStore() ?? {};
 
     const { data: activeAccount } = useActiveAccount({ allBalanceData: client?.all_accounts_balance });
@@ -40,9 +40,45 @@ const AppHeader = observer(({ isAuthenticating }: TAppHeaderProps) => {
 
     const { isSingleLoggingIn } = useOauth2();
 
+    const handleLogin = useCallback(async () => {
+        try {
+            setIsAuthorizing(true);
+            clearAuthData(false);
+            const tmbEnabled = await isTmbEnabled();
+            if (tmbEnabled) {
+                await onRenderTMBCheck(true, setIsAuthorizing);
+            } else {
+                const oauthUrl = await generateOAuthURL();
+                if (oauthUrl) {
+                    window.location.replace(oauthUrl);
+                } else {
+                    throw new Error('Failed to generate OAuth URL');
+                }
+            }
+        } catch (error) {
+            console.error('[Header] Login redirection failed:', error);
+            setIsAuthorizing(false);
+        }
+    }, [setIsAuthorizing, isTmbEnabled, onRenderTMBCheck]);
+
+    const handleSignup = useCallback(async () => {
+        try {
+            setIsAuthorizing(true);
+            const oauthUrl = await generateOAuthURL('registration');
+            if (oauthUrl) {
+                window.location.replace(oauthUrl);
+            } else {
+                throw new Error('Failed to generate OAuth URL for signup');
+            }
+        } catch (error) {
+            console.error('[Header] Signup redirection failed:', error);
+            setIsAuthorizing(false);
+        }
+    }, [setIsAuthorizing]);
+
     const { hubEnabledCountryList } = useFirebaseCountriesConfig();
-    const { onRenderTMBCheck, isTmbEnabled } = useTMB();
-    const is_tmb_enabled = isTmbEnabled() || window.is_tmb_enabled === true;
+    const { onRenderTMBCheck, isTmbEnabled, is_tmb_enabled: is_tmb_enabled_from_hook } = useTMB();
+    const is_tmb_enabled = is_tmb_enabled_from_hook || window.is_tmb_enabled === true;
 
     const renderAccountSection = useCallback(() => {
         // Show loader during authentication processes
@@ -132,39 +168,12 @@ const AppHeader = observer(({ isAuthenticating }: TAppHeaderProps) => {
         } else {
             return (
                 <div className='auth-actions' style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                    <Button
-                        primary
-                        onClick={async () => {
-                            clearAuthData(false);
-                            try {
-                                window.location.assign(await generateOAuthURL('legacy'));
-                            } catch (error) {
-                                console.error(error);
-                            }
-                        }}
-                    >
+                    <Button primary onClick={handleLogin}>
                         <Localize i18n_default_text='Connect' />
                     </Button>
-                    {!isDesktop && (
-                        <Button
-                            secondary
-                            onClick={() => {
-                                window.open(standalone_routes.signup);
-                            }}
-                        >
-                            <Localize i18n_default_text='Sign up' />
-                        </Button>
-                    )}
-                    {isDesktop && (
-                        <Button
-                            secondary
-                            onClick={() => {
-                                window.open(standalone_routes.signup);
-                            }}
-                        >
-                            <Localize i18n_default_text='Sign up' />
-                        </Button>
-                    )}
+                    <Button secondary onClick={handleSignup}>
+                        <Localize i18n_default_text='Sign up' />
+                    </Button>
                 </div>
             );
         }

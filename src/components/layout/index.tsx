@@ -170,12 +170,6 @@ const Layout = observer(() => {
         const isNewMode = getApiMode() === 'new';
         const hasNewToken = !!localStorage.getItem('new_api_access_token');
 
-        const checkOIDCEnabledWithMissingAccount = !isEndpointPage && !isCallbackPage && !clientHasCurrency;
-        const shouldAuthenticate =
-            (isLoggedInCookie && !isClientAccountsPopulated && !isEndpointPage && !isCallbackPage) ||
-            (isNewMode && isLoggedInCookie && !hasNewToken && !isEndpointPage && !isCallbackPage) ||
-            checkOIDCEnabledWithMissingAccount;
-
         // Skip authentication when offline
         if (!isOnline) {
             setIsAuthenticating(false);
@@ -183,7 +177,8 @@ const Layout = observer(() => {
             return;
         }
 
-        // Create an async IIFE to handle authentication
+        // Create an async IIFE to handle TMB session checks only.
+        // Do not automatically redirect to OAuth on site load.
         (async () => {
             try {
                 if (isRedirecting.current) return;
@@ -192,12 +187,8 @@ const Layout = observer(() => {
                 // This ensures we have the correct TMB status before proceeding
                 const tmbEnabled = await isTmbEnabled();
 
-                // Now use the result of the explicit check
                 if (tmbEnabled) {
                     await onRenderTMBCheck();
-                } else if (shouldAuthenticate) {
-                    isRedirecting.current = true;
-                    window.location.assign(await generateOAuthURL());
                 }
             } catch (err) {
                 // eslint-disable-next-line no-console
@@ -208,7 +199,6 @@ const Layout = observer(() => {
             }
         })();
     }, [
-        isLoggedInCookie,
         isClientAccountsPopulated,
         isEndpointPage,
         isCallbackPage,
@@ -217,7 +207,7 @@ const Layout = observer(() => {
         onRenderTMBCheck,
         currency,
         is_tmb_enabled,
-        isOnline, // Add isOnline to dependencies
+        isOnline,
         isTmbEnabled,
     ]);
 
